@@ -1,0 +1,258 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI 音檔轉逐字稿 - Audio Transcriber</title>
+    <!-- Google Fonts -->
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600&family=Noto+Sans+TC:wght@300;400;700&display=swap"
+        rel="stylesheet">
+    <!-- Font Awesome -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+    <!-- html2pdf.js for PDF export -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <link rel="stylesheet" href="style.css">
+    <link rel="stylesheet" href="style_updates.css">
+</head>
+
+<body>
+    <div class="background-blobs">
+        <div class="blob blob-1"></div>
+        <div class="blob blob-2"></div>
+        <div class="blob blob-3"></div>
+    </div>
+
+    <div class="container">
+        <header>
+            <h1><i class="fa-solid fa-wave-square"></i> Audio Transcriber</h1>
+            <p>簡單、快速、精確的 AI 語音轉文字工具</p>
+            <button class="btn secondary header-history-btn" id="history-btn" title="歷史紀錄">
+                <i class="fa-solid fa-clock-rotate-left"></i> 歷史紀錄
+            </button>
+        </header>
+
+        <!-- 歷史紀錄面板 -->
+        <div class="history-panel hidden" id="history-panel">
+            <div class="history-header">
+                <h3><i class="fa-solid fa-clock-rotate-left"></i> 歷史紀錄</h3>
+                <button class="history-close" id="history-close-btn"><i class="fa-solid fa-xmark"></i></button>
+            </div>
+            <div class="history-list" id="history-list">
+                <p class="history-empty">尚無歷史紀錄</p>
+            </div>
+        </div>
+
+        <main>
+            <!-- 選項區 -->
+            <div class="options-area">
+                <div class="option-group">
+                    <label for="engine-select"><i class="fa-solid fa-gear"></i> 辨識引擎：</label>
+                    <select id="engine-select">
+                        <option value="whisper" selected>Faster-Whisper (本地端)</option>
+                        <option value="qwen">Qwen3-ASR (高精度中文)</option>
+                    </select>
+                    <p class="option-hint" id="engine-hint">Faster-Whisper：輕量快速，適合一般場景，支援 CPU 運行</p>
+                </div>
+                <div class="option-group">
+                    <label for="model-select"><i class="fa-solid fa-microchip"></i> 模型精度：</label>
+                    <select id="model-select">
+                        <option value="base" selected>Base (快速預覽)</option>
+                        <option value="small">Small (平衡推薦)</option>
+                        <option value="medium">Medium (高精確度)</option>
+                        <option value="large-v3">Large-v3 (極致精度)</option>
+                    </select>
+                </div>
+                <div class="option-group">
+                    <label for="language-select"><i class="fa-solid fa-language"></i> 語言：</label>
+                    <select id="language-select">
+                        <option value="" selected>自動偵測</option>
+                        <option value="zh">中文</option>
+                        <option value="en">English</option>
+                        <option value="ja">日本語</option>
+                        <option value="ko">한국어</option>
+                    </select>
+                </div>
+                <div class="option-group">
+                    <label for="api-key-input"><i class="fa-solid fa-key"></i> API Key：</label>
+                    <input type="password" id="api-key-input" placeholder="sk-ant-..." class="api-key-input">
+                </div>
+            </div>
+
+            <!-- 檔案上傳區 -->
+            <div class="upload-area" id="drop-zone">
+                <input type="file" id="file-input" accept="audio/*" multiple hidden>
+                <div class="icon-container">
+                    <i class="fa-solid fa-cloud-arrow-up"></i>
+                </div>
+                <h3>拖放音檔至此，或 <span class="browse-btn" id="browse-btn">點擊瀏覽</span></h3>
+                <p class="file-info">支援 MP3, WAV, M4A 等常見格式 (上限 500MB)</p>
+            </div>
+
+            <!-- 檔案已選取，選擇輸出模式 -->
+            <div class="file-ready-state hidden" id="file-ready-state">
+                <!-- 單檔預覽 -->
+                <div class="file-preview" id="single-file-preview">
+                    <i class="fa-solid fa-file-audio"></i>
+                    <div class="file-preview-info">
+                        <span class="file-preview-name" id="file-preview-name">audio.mp3</span>
+                        <span class="file-preview-size" id="file-preview-size">12.3 MB</span>
+                    </div>
+                    <button class="file-preview-remove" id="file-remove-btn" title="移除檔案">
+                        <i class="fa-solid fa-xmark"></i>
+                    </button>
+                </div>
+
+                <!-- 批次檔案列表 -->
+                <div class="batch-file-list hidden" id="batch-file-list">
+                    <div class="batch-header">
+                        <span class="batch-count" id="batch-count">已選取 0 個檔案</span>
+                        <button class="file-preview-remove" id="batch-clear-btn" title="全部移除">
+                            <i class="fa-solid fa-xmark"></i> 全部移除
+                        </button>
+                    </div>
+                    <div class="batch-items" id="batch-items"></div>
+                </div>
+
+                <div class="output-mode-select">
+                    <p class="output-mode-label">選擇輸出格式：</p>
+                    <div class="output-mode-options">
+                        <label class="mode-card" for="mode-plain">
+                            <input type="radio" name="output-mode" id="mode-plain" value="plain" checked>
+                            <div class="mode-card-content">
+                                <i class="fa-solid fa-align-left"></i>
+                                <span class="mode-card-title">純文字文字稿</span>
+                                <span class="mode-card-desc">適當分段的純文字，適合閱讀與編輯</span>
+                            </div>
+                        </label>
+                        <label class="mode-card" for="mode-timeline">
+                            <input type="radio" name="output-mode" id="mode-timeline" value="timeline">
+                            <div class="mode-card-content">
+                                <i class="fa-solid fa-timeline"></i>
+                                <span class="mode-card-title">時間軸逐字稿</span>
+                                <span class="mode-card-desc">帶時間戳的分段，可點擊跳轉播放</span>
+                            </div>
+                        </label>
+                    </div>
+                </div>
+
+                <div class="prompt-area">
+                    <label for="prompt-input"><i class="fa-solid fa-wand-magic-sparkles"></i> 提示詞 (選填)：</label>
+                    <input type="text" id="prompt-input" placeholder="輸入專有名詞或主題，例如：Kubernetes、Docker 容器化部署的技術會議">
+                    <p class="prompt-hint">提供關鍵詞或上下文可提升辨識準確度</p>
+                </div>
+
+                <button class="btn primary" id="start-transcribe-btn">
+                    <i class="fa-solid fa-play"></i> 開始轉錄
+                </button>
+            </div>
+
+            <!-- 載入中狀態 -->
+            <div class="loading-state hidden" id="loading-state">
+                <div class="spinner"></div>
+                <p id="loading-text">AI 正在仔細聆聽並轉錄中...<br><span class="sub-text">請稍候，這可能需要一點時間</span></p>
+                <div class="batch-progress hidden" id="batch-progress">
+                    <div class="batch-progress-bar">
+                        <div class="batch-progress-fill" id="batch-progress-fill"></div>
+                    </div>
+                    <span class="batch-progress-text" id="batch-progress-text">0 / 0</span>
+                </div>
+                <p class="timer" id="timer-display">已等待 0 秒</p>
+            </div>
+
+            <!-- 結果顯示區 -->
+            <div class="result-area hidden" id="result-area">
+                <div class="result-header">
+                    <h2><i class="fa-solid fa-file-lines"></i> 轉錄結果</h2>
+                    <div class="actions">
+                        <button class="btn secondary" id="copy-btn" title="複製純文字">
+                            <i class="fa-regular fa-copy"></i> 複製
+                        </button>
+                        <button class="btn secondary" id="download-btn" title="下載 .txt">
+                            <i class="fa-solid fa-download"></i> TXT
+                        </button>
+                        <button class="btn secondary" id="srt-btn" title="下載 .srt 字幕">
+                            <i class="fa-solid fa-closed-captioning"></i> SRT
+                        </button>
+                        <button class="btn secondary" id="vtt-btn" title="下載 .vtt 字幕">
+                            <i class="fa-solid fa-closed-captioning"></i> VTT
+                        </button>
+                        <button class="btn secondary" id="pdf-btn" title="下載 PDF">
+                            <i class="fa-solid fa-file-pdf"></i> PDF
+                        </button>
+                        <button class="btn secondary" id="doc-btn" title="下載 DOC">
+                            <i class="fa-solid fa-file-word"></i> DOC
+                        </button>
+                        <div class="llm-dropdown">
+                            <button class="btn accent" id="llm-btn" title="AI 潤飾">
+                                <i class="fa-solid fa-wand-magic-sparkles"></i> AI 潤飾 <i class="fa-solid fa-caret-down"></i>
+                            </button>
+                            <div class="llm-dropdown-menu hidden" id="llm-menu">
+                                <button data-action="polish"><i class="fa-solid fa-sparkles"></i> 全面潤飾</button>
+                                <button data-action="fix_typos"><i class="fa-solid fa-spell-check"></i> 修正錯字</button>
+                                <button data-action="punctuation"><i class="fa-solid fa-ellipsis"></i> 加標點</button>
+                                <button data-action="remove_filler"><i class="fa-solid fa-eraser"></i> 移除贅詞</button>
+                                <button data-action="summary"><i class="fa-solid fa-list-check"></i> 生成摘要</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- 批次結果 tab 選擇 -->
+                <div class="batch-tabs hidden" id="batch-tabs"></div>
+
+                <!-- 音訊播放器 (時間軸模式) -->
+                <div class="audio-player-wrap hidden" id="audio-player-wrap">
+                    <audio id="audio-player" controls></audio>
+                </div>
+
+                <!-- 時間軸分段模式 -->
+                <div class="segments-container hidden" id="segments-container"></div>
+
+                <!-- 純文字模式 -->
+                <div class="plain-text-container hidden" id="plain-text-container">
+                    <textarea id="transcription-text" placeholder="轉錄文字將顯示於此..."></textarea>
+                </div>
+
+                <button class="btn primary" id="reset-btn">
+                    <i class="fa-solid fa-rotate-right"></i> 轉換其他檔案
+                </button>
+            </div>
+
+            <!-- 摘要 Modal -->
+            <div class="modal-overlay hidden" id="summary-modal">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h3><i class="fa-solid fa-list-check"></i> AI 摘要</h3>
+                        <button class="modal-close" id="summary-close-btn"><i class="fa-solid fa-xmark"></i></button>
+                    </div>
+                    <div class="modal-body" id="summary-body"></div>
+                </div>
+            </div>
+
+            <!-- 復原 Toast -->
+            <div class="undo-toast hidden" id="undo-toast">
+                <span>文字已被 AI 修改</span>
+                <button class="undo-btn" id="undo-btn"><i class="fa-solid fa-rotate-left"></i> 復原</button>
+            </div>
+
+            <!-- 錯誤訊息 -->
+            <div class="error-message hidden" id="error-message">
+                <i class="fa-solid fa-circle-exclamation"></i>
+                <span id="error-text">發生錯誤，請稍後再試。</span>
+                <button class="error-close" id="error-close-btn" title="關閉">
+                    <i class="fa-solid fa-xmark"></i>
+                </button>
+            </div>
+        </main>
+
+        <footer>
+            <p>Powered by Faster-Whisper、Qwen3-ASR & FastAPI</p>
+        </footer>
+    </div>
+
+    <script src="script.js"></script>
+</body>
+
+</html>

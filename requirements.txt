@@ -1,0 +1,10 @@
+fastapi
+uvicorn
+python-multipart
+faster-whisper
+jinja2
+anthropic
+# Qwen3-ASR（選裝，需要 GPU 環境）
+# pip install qwen-asr
+# 若需要 GPU 加速：先安裝支援 CUDA 的 PyTorch
+# pip install torch --index-url https://download.pytorch.org/whl/cu121
